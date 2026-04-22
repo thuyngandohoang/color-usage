@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Poster Color Explorer</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #0a0a0a;
+      font-family: Arial, sans-serif;
+      color: white;
+      overflow: hidden;
+    }
+
+    #ui {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 12px;
+      z-index: 20;
+      align-items: center;
+      padding: 10px 14px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.05);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,0.1);
+    }
+
+    button {
+      background: rgba(255,255,255,0.06);
+      color: white;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 999px;
+      padding: 10px 16px;
+      font-size: 14px;
+      cursor: pointer;
+      transition: 0.2s ease;
+    }
+
+    button:hover {
+      background: rgba(255,255,255,0.12);
+    }
+
+    #counter {
+      min-width: 90px;
+      text-align: center;
+      font-size: 14px;
+      opacity: 0.92;
+    }
+
+    .note {
+      position: fixed;
+      top: 22px;
+      left: 26px;
+      font-size: 13px;
+      opacity: 0.72;
+      z-index: 20;
+      letter-spacing: 0.02em;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-holder"></div>
+  <script>
+    const posterFiles = [
+      'poster1.png',
+      'poster2.png',
+      'poster3.png',
+      'poster4.png',
+      'poster5.png'
+      
+      // add more here
+    ];
+    
+    let bg;
+    let leftArrowImg;
+    let rightArrowImg;
+    let posters = [];
+    let analyzedData = [];
+    let currentIndex = 0;
+
+    function preload() {
+      bg = loadImage('bg.png');
+      leftArrowImg = loadImage('left.png');
+      rightArrowImg = loadImage('right.png');
+      
+      for (let file of posterFiles) {
+        posters.push(loadImage(file));
+      }
+    }
+
+    function setup() {
+  let cnv = createCanvas(1920, 1080);
+  cnv.parent('canvas-holder');
+
+  pixelDensity(1);
+  textFont('Arial');
+  imageMode(CORNER);
+  noLoop();
+
+  analyzedData = new Array(posters.length).fill(null);
+  analyzedData[0] = analyzeColors(posters[0]);
+
+  fitCanvasToScreen();
+}
+
+    function draw() {
+  background(0);
+  image(bg, 0, 0, width, height);
+
+  const layout = getLayout();
+  drawGraphPanel(layout, analyzedData[currentIndex]);
+  drawPosterPanel(layout, posters[currentIndex], currentIndex);
+  drawArrowButtons();
+}
+    
+    function drawArrowButtons() {
+  let arrowW = 70;
+  let arrowH = 70;
+
+  let leftX = 25;
+  let leftY = height / 2 - arrowH / 2;
+
+  let rightX = width - arrowW - 25;
+  let rightY = height / 2 - arrowH / 2;
+
+  image(leftArrowImg, leftX, leftY, arrowW, arrowH);
+  image(rightArrowImg, rightX, rightY, arrowW, arrowH);
+}
+
+    function getLayout() {
+      const mainW = width * 0.54;
+      const mainH = height * 0.58;
+      const mainX = width * 0.055;
+      const mainY = height * 0.24;
+
+      const posterW = width * 0.30;
+      const posterH = height * 0.64;
+      const posterX = width * 0.61;
+      const posterY = height * 0.19;
+
+      return { mainX, mainY, mainW, mainH, posterX, posterY, posterW, posterH };
+    }
+
+
+    function drawGraphPanel(layout, colorData) {
+      const graphX = layout.mainX + 84;
+      const graphY = layout.mainY + 74;
+      const graphW = layout.mainW - 150;
+      const graphH = layout.mainH - 130;
+
+
+      drawHueBar(graphX, graphY, graphH);
+      drawAxes(graphX, graphY, graphW, graphH);
+      drawColorShape(graphX, graphY, graphW, graphH, colorData);
+    }
+
+    function drawPosterPanel(layout, img, index) {
+      
+
+      const pad = 28;
+      const boxX = layout.posterX + pad;
+      const boxY = layout.posterY + 32;
+      const boxW = layout.posterW - pad * 2;
+      const boxH = layout.posterH - 64;
+
+      const imgRatio = img.width / img.height;
+      const boxRatio = boxW / boxH;
+
+      let drawW, drawH;
+      if (imgRatio > boxRatio) {
+        drawW = boxW;
+        drawH = drawW / imgRatio;
+      } else {
+        drawH = boxH;
+        drawW = drawH * imgRatio;
+      }
+
+      const drawX = boxX + (boxW - drawW) / 2;
+      const drawY = boxY + (boxH - drawH) / 2;
+
+      noStroke();
+      fill(255);
+      rect(boxX, boxY, boxW, boxH, 30);
+      image(img, drawX, drawY, drawW, drawH);
+    }
+
+    function analyzeColors(img) {
+      img.loadPixels();
+      const colorCounts = {};
+      const step = 24;
+
+      for (let y = 0; y < img.height; y++) {
+        for (let x = 0; x < img.width; x++) {
+          const index = (x + y * img.width) * 4;
+          const r = img.pixels[index];
+          const g = img.pixels[index + 1];
+          const b = img.pixels[index + 2];
+          const a = img.pixels[index + 3];
+
+          if (a < 10) continue;
+
+          let rr = Math.round(r / step) * step;
+          let gg = Math.round(g / step) * step;
+          let bb = Math.round(b / step) * step;
+
+          rr = constrain(rr, 0, 255);
+          gg = constrain(gg, 0, 255);
+          bb = constrain(bb, 0, 255);
+
+          const key = `${rr},${gg},${bb}`;
+          colorCounts[key] = (colorCounts[key] || 0) + 1;
+        }
+      }
+
+      const totalPixels = Object.values(colorCounts).reduce((sum, val) => sum + val, 0);
+      colorMode(RGB, 255);
+
+      let colorData = Object.entries(colorCounts)
+        .map(([key, count]) => {
+          const parts = key.split(',').map(Number);
+          const rgbColor = color(parts[0], parts[1], parts[2]);
+
+          return {
+            r: parts[0],
+            g: parts[1],
+            b: parts[2],
+            hue: hue(rgbColor),
+            sat: saturation(rgbColor),
+            bri: brightness(rgbColor),
+            percent: (count / totalPixels) * 100
+          };
+        })
+        .sort((a, b) => b.percent - a.percent)
+        .slice(0, 8);
+
+      const topTotal = colorData.reduce((sum, c) => sum + c.percent, 0);
+      for (let c of colorData) {
+        c.percent = (c.percent / topTotal) * 100;
+      }
+
+      colorMode(HSB, 360, 100, 100, 100);
+      return colorData;
+    }
+
+    function drawHueBar(x, y, h) {
+      noStroke();
+      colorMode(HSB, 360, 100, 100, 100);
+
+      for (let i = 0; i < h; i++) {
+        const hueVal = map(i, h, 0, 0, 360);
+        fill(hueVal, 80, 90);
+        rect(x - 44, y + i, 20, 1);
+      }
+    }
+
+    function drawAxes(x, y, w, h) {
+  stroke(70, 70, 90);
+  strokeWeight(2);
+  line(x, y + h, x + w, y + h);
+
+  textAlign(CENTER, TOP);
+  textSize(18);
+  fill(0);
+  noStroke();
+
+  let ticks = [0, 25, 50, 75, 100];
+
+  for (let p of ticks) {
+    let xx = map(p, 0, 100, x, x + w);
+
+    stroke(0);
+    strokeWeight(1);
+    line(xx, y, xx, y + h);
+
+    noStroke();
+    fill(40, 40, 60);
+    text(p + "%", xx, y + h + 12);
+  }
+
+ 
+}
+
+    function drawColorShape(x, y, w, h, colorData) {
+      const points = [];
+
+      for (let c of colorData) {
+        const px = map(c.percent, 0, 100, x, x + w);
+        const py = map(c.hue, 0, 360, y + h, y);
+        points.push({ x: px, y: py, colorInfo: c });
+      }
+
+      points.sort((a, b) => a.y - b.y);
+      const mainColor = colorData[0];
+
+      colorMode(HSB, 360, 100, 100, 100);
+      fill(mainColor.hue, max(30, mainColor.sat), max(28, mainColor.bri), 40);
+      stroke(mainColor.hue, max(35, mainColor.sat), max(35, mainColor.bri), 72);
+      strokeWeight(2.2);
+
+      beginShape();
+      for (let p of points) {
+        vertex(p.x, p.y);
+      }
+      endShape(CLOSE);
+
+      noStroke();
+      for (let p of points) {
+        const c = p.colorInfo;
+        drawingContext.shadowBlur = 14;
+        drawingContext.shadowColor = `rgba(${c.r}, ${c.g}, ${c.b}, 0.65)`;
+        fill(c.hue, max(30, c.sat), max(30, c.bri));
+        ellipse(p.x, p.y, 14, 14);
+      }
+      drawingContext.shadowBlur = 0;
+    }
+
+    function nextPoster() {
+  currentIndex = (currentIndex + 1) % posters.length;
+
+  if (!analyzedData[currentIndex]) {
+    analyzedData[currentIndex] = analyzeColors(posters[currentIndex]);
+  }
+
+  redraw();
+}
+
+function prevPoster() {
+  currentIndex = (currentIndex - 1 + posters.length) % posters.length;
+
+  if (!analyzedData[currentIndex]) {
+    analyzedData[currentIndex] = analyzeColors(posters[currentIndex]);
+  }
+
+  redraw();
+}
+    function mousePressed() {
+  let arrowW = 70;
+  let arrowH = 70;
+
+  let leftX = 25;
+  let leftY = height / 2 - arrowH / 2;
+
+  let rightX = width - arrowW - 25;
+  let rightY = height / 2 - arrowH / 2;
+
+  if (
+    mouseX >= leftX &&
+    mouseX <= leftX + arrowW &&
+    mouseY >= leftY &&
+    mouseY <= leftY + arrowH
+  ) {
+    prevPoster();
+  }
+
+  if (
+    mouseX >= rightX &&
+    mouseX <= rightX + arrowW &&
+    mouseY >= rightY &&
+    mouseY <= rightY + arrowH
+  ) {
+    nextPoster();
+  }
+}
+
+    function updateCounter() {
+    
+    }
+    function fitCanvasToScreen() {
+  let scaleFactor = min(windowWidth / 1920, windowHeight / 1080);
+
+  let canvasEl = document.querySelector('canvas');
+  canvasEl.style.width = `${1920 * scaleFactor}px`;
+  canvasEl.style.height = `${1080 * scaleFactor}px`;
+}
+    function windowResized() {
+  fitCanvasToScreen();
+}
+
+    function keyPressed() {
+      
+      if (key === 's' || key === 'S') {
+    saveCanvas('poster-analysis', 'png');
+  }
+    }
+
+  </script>
+</body>
+</html>
